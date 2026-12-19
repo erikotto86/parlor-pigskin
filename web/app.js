@@ -207,6 +207,7 @@
       ${App.isHost ? `<p>Give your opponent the code, or send this link:</p><div class="link">${esc(link)}</div>
         <button class="pbtn green" data-act="copy" style="width:200px">COPY THE LINK</button>` : ''}
       <button class="pbtn" data-act="quit" style="width:200px">BACK</button>
+      <div class="net"${App.linkOk === false ? ' style="color:var(--red)"' : ''}>${App.lobbyText === 'Connecting…' ? '' : App.linkOk === false ? 'CONNECTION LOST. RECONNECTING…' : 'CONNECTED'}</div>
       <div class="net" style="color:var(--red)">${esc(App.message)}</div>
     </div>`;
   }
@@ -267,7 +268,7 @@
     const m = s.mini;
     const mini = m ? `<div class="mini"><div class="mt">${esc(m.title)}</div>${m.note ? `<div class="mn">${esc(m.note)}</div>` : ''}
       <div class="rows">${m.rows.map((r, i) => `<div class="rw${m.hit === i + 2 ? ' hit' : ''}"><span class="k">${i + 2}</span><span>—</span><span>${esc(r)}</span></div>`).join('')}</div></div>` : '';
-    const net = App.mode === 'online' ? `<div class="net">ONLINE · CODE ${esc(App.code)} · YOU ARE ${esc(s.names[App.myTeam])}${App.message ? ` · ${esc(App.message)}` : ''}</div>` : '';
+    const net = App.mode === 'online' ? `<div class="net">ONLINE · CODE ${esc(App.code)} · YOU ARE ${esc(s.names[App.myTeam])}${App.linkOk === false ? ' · RECONNECTING…' : ''}</div>` : '';
     return `<div class="prompt">${esc(prompt(s))}</div>
       <div class="dice"><div class="die red" id="die-r">${pips(s.red)}</div><div class="die blue" id="die-b">${pips(s.blue)}</div>
         <div class="reading" id="reading">${esc(s.reading)}</div></div>

@@ -14,7 +14,8 @@
   const GUEST_MOVES = ['choose', 'call', 'punt', 'fg', 'pat', 'roll'];
 
   let client = null, channel = null, sdkPromise = null, helloTimer = null, lastJSON = '';
-  let connecting = false, hintTimer = null;
+  let connecting = false, hintTimer = null, lastEcho = 0;
+  const myId = Math.random().toString(36).slice(2);
   const RESUME_MS = 3 * 60 * 60 * 1000;
 
   function loadSdk() {
@@ -42,16 +43,23 @@
       });
     }
     await disconnect();
-    const ch = client.channel(`parlor-pigskin-${App.code}`, { config: { broadcast: { self: false, ack: true } } });
+    lastEcho = Date.now();
+    const ch = client.channel(`parlor-pigskin-${App.code}`, { config: { broadcast: { self: true, ack: true } } });
     ch.on('broadcast', { event: 'state' }, (m) => guard(() => { if (!App.isHost) onState(m.payload); }))
       .on('broadcast', { event: 'act' }, (m) => guard(() => { if (App.isHost) onAct(m.payload); }))
-      .on('broadcast', { event: 'hello' }, (m) => guard(() => { if (App.isHost) onHello(m.payload); }));
+      .on('broadcast', { event: 'hello' }, (m) => guard(() => { if (App.isHost) onHello(m.payload); }))
+      // our own ping coming back proves the link really carries messages
+      .on('broadcast', { event: 'ping' }, (m) => guard(() => {
+        if (m.payload && m.payload.id === myId) { lastEcho = Date.now(); setLink(true); }
+      }));
     channel = ch;
     await new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error('Timed out connecting')), 10000);
       ch.subscribe((status) => {
         if (status !== 'SUBSCRIBED') return;
         clearTimeout(t);
+        lastEcho = Date.now();
+        setLink(true);
         resolve();
         // also runs when a dropped connection comes back
         if (App.isHost) { if (App.state) send('state', App.state); } else hello();
@@ -189,12 +197,30 @@
     }).catch(fail);
   }
 
-  /** Reconnect if the link dropped (laptop slept, tab was in the background, wifi changed). */
+  function setLink(ok) {
+    if (App.linkOk === ok) return;
+    App.linkOk = ok;
+    if (App.view === 'lobby') App.render();
+  }
+
+  /** Reconnect if the link dropped (laptop slept, tab was in the background, wifi changed).
+      A link can also look joined while carrying nothing, so we ping ourselves
+      through the server and start over from scratch if the echo stops. */
   function ensure() {
     if (connecting || !App.code || App.view === 'title' || App.mode !== 'online') return;
-    if (channel && (channel.state === 'joined' || channel.state === 'joining')) return;
+    const joined = channel && channel.state === 'joined';
+    if (joined && Date.now() - lastEcho < 12000) { send('ping', { id: myId }); return; }
+    if (channel && channel.state === 'joining' && Date.now() - lastEcho < 12000) return;
+    setLink(false);
     connecting = true;
-    connect().catch(() => {}).then(() => { connecting = false; });
+    const fresh = joined ? reset() : Promise.resolve();
+    fresh.then(connect).catch(() => {}).then(() => { connecting = false; });
+  }
+
+  async function reset() {
+    const old = client;
+    client = null; channel = null;
+    try { await old.removeAllChannels(); old.realtime.disconnect(); } catch (_) { /* ignore */ }
   }
   setInterval(ensure, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ensure(); });
@@ -209,6 +235,7 @@
   }
 
   App.net = { host, join, resume, leave, pushState, saved, sendAct: (a) => send('act', a) };
+  App.net._drop = () => { try { client.realtime.disconnect(); } catch (_) { /* test hook */ } };
 
   // Coming back to the page (reload, closed tab, link clicked again) picks a
   // recent online game up where it was instead of dropping to the title page.
