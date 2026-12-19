@@ -14,6 +14,8 @@
   const GUEST_MOVES = ['choose', 'call', 'punt', 'fg', 'pat', 'roll'];
 
   let client = null, channel = null, sdkPromise = null, helloTimer = null, lastJSON = '';
+  let connecting = false, hintTimer = null;
+  const RESUME_MS = 3 * 60 * 60 * 1000;
 
   function loadSdk() {
     if (window.supabase) return Promise.resolve(window.supabase);
@@ -71,7 +73,7 @@
   function save() {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
-        code: App.code, isHost: App.isHost, myName: App.myName, halfMinutes: App.halfMinutes,
+        code: App.code, isHost: App.isHost, myName: App.myName, halfMinutes: App.halfMinutes, at: Date.now(),
         state: App.isHost ? App.state : null,
       }));
     } catch (_) { /* ignore */ }
@@ -144,7 +146,7 @@
     lastJSON = '';
     App.render();
     connect().then(() => {
-      App.lobbyText = 'Waiting for your opponent to join…';
+      App.lobbyText = 'Waiting for your opponent to join. Keep this page open until they do.';
       save();
       if (App.view === 'lobby') App.render();
     }).catch(fail);
@@ -161,6 +163,12 @@
       App.lobbyText = 'Waiting for the host. The game starts as soon as they are there.';
       save();
       if (App.view === 'lobby') App.render();
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => {
+        if (App.view !== 'lobby' || App.isHost || App.state || App.code !== code) return;
+        App.lobbyText = `No answer yet on code ${code}. Check the letters with the host, and ask them to have the game page open and showing this code. It will connect by itself when they do.`;
+        App.render();
+      }, 8000);
     }).catch(fail);
   }
 
@@ -176,17 +184,38 @@
     if (App.state) App.lastBall = App.state.ballAbs;
     App.render();
     connect().then(() => {
-      App.lobbyText = 'Waiting for your opponent to join…';
+      App.lobbyText = 'Waiting for your opponent to join. Keep this page open until they do.';
       if (App.view === 'lobby') App.render();
     }).catch(fail);
   }
 
+  /** Reconnect if the link dropped (laptop slept, tab was in the background, wifi changed). */
+  function ensure() {
+    if (connecting || !App.code || App.view === 'title' || App.mode !== 'online') return;
+    if (channel && (channel.state === 'joined' || channel.state === 'joining')) return;
+    connecting = true;
+    connect().catch(() => {}).then(() => { connecting = false; });
+  }
+  setInterval(ensure, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) ensure(); });
+  window.addEventListener('online', ensure);
+
   function leave() {
     clearInterval(helloTimer);
+    clearTimeout(hintTimer);
     forget();
     lastJSON = '';
     disconnect();
   }
 
   App.net = { host, join, resume, leave, pushState, saved, sendAct: (a) => send('act', a) };
+
+  // Coming back to the page (reload, closed tab, link clicked again) picks a
+  // recent online game up where it was instead of dropping to the title page.
+  const prior = saved();
+  const asked = new URLSearchParams(location.search).get('join');
+  if (prior && Date.now() - (prior.at || 0) < RESUME_MS && (!asked || asked.toUpperCase() === prior.code)) {
+    App.mode = 'online';
+    resume();
+  }
 })();
