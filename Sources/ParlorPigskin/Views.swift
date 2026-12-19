@@ -180,6 +180,13 @@ struct CoverCard: View {
                 .padding(.trailing, 24)
                 .padding(.top, 4)
 
+                Text("A POULIOTTO Football Game")
+                    .font(.block(21)).kerning(0.5)
+                    .foregroundStyle(Ink.red)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, 24)
+                    .padding(.top, 2)
+
                 Spacer(minLength: 0)
 
                 VStack(alignment: .leading, spacing: 9) {

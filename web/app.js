@@ -160,7 +160,7 @@
       <div class="cover">
         <div class="art"><div class="stripes"></div>${football(300)}
           <div class="badge"><span class="a">TWO</span><span class="b">DICE</span></div></div>
-        <div class="name"><div class="p1">Parlor</div><div class="p2">PIGSKIN</div></div>
+        <div class="name"><div class="p1">Parlor</div><div class="p2">PIGSKIN</div><div class="p3">A POULIOTTO Football Game</div></div>
         <div class="band"><span>YOU CALL THE SIGNALS!</span><span>SIXTEEN PLAYS · TWO DICE</span>
           <span class="small">FOR ONE OR TWO ARMCHAIR QUARTERBACKS</span></div>
       </div>

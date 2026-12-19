@@ -81,6 +81,7 @@ button:disabled { cursor: default; }
 .cover .name { text-align: right; padding: 0 24px; line-height: .86; margin-top: 6px; }
 .cover .name .p1 { font-family: var(--poster); font-size: 84px; color: var(--red); }
 .cover .name .p2 { font-family: var(--poster); font-size: 104px; color: var(--forest); }
+.cover .name .p3 { font-family: var(--block); font-weight: 700; font-size: 21px; color: var(--red); line-height: 1.2; margin-top: 10px; letter-spacing: .5px; }
 .cover .band {
   margin-top: auto; height: 150px; background: var(--field); color: var(--paper);
   font-family: var(--block); font-weight: 700; font-style: italic; font-size: 20px;
