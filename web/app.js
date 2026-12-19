@@ -57,6 +57,18 @@
     for (let i = 0; i < 9; i++) h += `<i${on.includes(i) ? ' class="on"' : ''}></i>`;
     return h;
   }
+  /** The leather dice cup, two dice peeking over the rim. */
+  const CUP = `<svg viewBox="0 0 70 70" aria-hidden="true">
+    <ellipse cx="35" cy="14" rx="28" ry="7" fill="#3d1c11" stroke="#1a1714" stroke-width="2"/>
+    <g transform="rotate(-14 26 10)"><rect x="18" y="2" width="16" height="16" rx="3" fill="#db4029" stroke="#1a1714" stroke-width="1.5"/>
+      <circle cx="22.5" cy="6.5" r="1.5" fill="#f1ebdd"/><circle cx="29.5" cy="6.5" r="1.5" fill="#f1ebdd"/></g>
+    <g transform="rotate(12 45 10)"><rect x="37" y="3" width="16" height="16" rx="3" fill="#1c6bc2" stroke="#1a1714" stroke-width="1.5"/>
+      <circle cx="45" cy="8" r="1.5" fill="#f1ebdd"/></g>
+    <path d="M7 14 Q35 27 63 14 L55 61 Q35 69 15 61 Z" fill="#783b26" stroke="#1a1714" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M10.5 24 Q35 36 59.5 24" fill="none" stroke="#f1ebdd" stroke-width="1.6" stroke-dasharray="4 3.5" opacity=".85"/>
+    <path d="M15 54 Q35 62 55 54" fill="none" stroke="#f1ebdd" stroke-width="1.6" stroke-dasharray="4 3.5" opacity=".85"/>
+    <path d="M17 31 L21 55" stroke="#9a5638" stroke-width="3" stroke-linecap="round" opacity=".7"/></svg>`;
+
   const die = (n, color, extra) => `<div class="die ${color}${extra || ''}">${pips(n)}</div>`;
 
   const TURF = (function () {
@@ -93,7 +105,7 @@
     ['PUNTS', 'Punt on any down. Roll for distance, then for the return. A muffed punt goes back to the kicking team.'],
     ['FIELD GOALS', 'Only from inside the 35. The closer you are, the lower the roll you need. A miss gives the other side the ball, no closer than their 20.'],
     ['AFTER A TOUCHDOWN', 'Kick for one (5 or better) or go for two (8 or better).'],
-    ['THE CLOCK', 'Every play from scrimmage runs 30 seconds off the clock, every kick-off 15. The space bar rolls the dice.'],
+    ['THE CLOCK', 'Every play from scrimmage runs 30 seconds off the clock, every kick-off 15. Hold the dice cup to shake it and let go to roll. The space bar works the same way.'],
     ['PLAYING ONLINE', 'One player hosts and shares the four-letter code; the other joins with it. The host plays the first team. Each of you can only act on your own turn.'],
   ];
 
@@ -141,12 +153,12 @@
   function rollLabel(s) {
     if (s.phase.t !== 'roll') return 'ROLL THE DICE';
     switch (s.phase.k) {
-      case 'kickoff': return 'ROLL: KICK OFF';
-      case 'kickReturn': case 'puntReturn': case 'runback': return 'ROLL: RUN IT BACK';
-      case 'punt': return 'ROLL: PUNT';
-      case 'fumble': return "ROLL: WHO'S GOT IT?";
-      case 'penalty': return 'ROLL: THE FLAG';
-      case 'fieldGoal': case 'pat1': case 'pat2': return 'ROLL: THE KICK';
+      case 'kickoff': return 'KICK OFF';
+      case 'kickReturn': case 'puntReturn': case 'runback': return 'RUN IT BACK';
+      case 'punt': return 'THE PUNT';
+      case 'fumble': return "WHO'S GOT IT?";
+      case 'penalty': return 'THE FLAG';
+      case 'fieldGoal': case 'pat1': case 'pat2': return 'THE KICK';
       default: return 'ROLL THE DICE';
     }
   }
@@ -272,7 +284,9 @@
     return `<div class="prompt">${esc(prompt(s))}</div>
       <div class="dice"><div class="die red" id="die-r">${pips(s.red)}</div><div class="die blue" id="die-b">${pips(s.blue)}</div>
         <div class="reading" id="reading">${esc(s.reading)}</div></div>
-      <button class="pbtn roll" data-act="roll"${canRoll ? '' : ' disabled'}>${rollLabel(s)}</button>
+      <button class="cupbtn" data-act="roll"${canRoll ? '' : ' disabled'}>
+        <span class="cup${App.cupHeld ? ' shake' : ''}" id="cup">${CUP}</span>
+        <span class="lbl"><span class="t1">${rollLabel(s)}</span><span class="t2">HOLD TO SHAKE · LET GO</span></span></button>
       <div class="pair">${pair}</div>
       <div class="headline">${esc(s.headline)}</div>
       ${mini}
@@ -329,7 +343,7 @@
   }
   App.render = render;
 
-  /** Show the current state; if the dice were just thrown, tumble them first. */
+  /** Show the current state; if the dice were just thrown, tip the cup and tumble them first. */
   function present() {
     const s = App.state;
     clearTimeout(App.coachTimer);
@@ -338,16 +352,34 @@
     if (s.rollSeq !== App.shownSeq && r && b && !App.showRules) {
       App.shownSeq = s.rollSeq;
       App.animating = true;
+      const token = App.animToken = (App.animToken || 0) + 1;
+      const thrownHere = App.cupThrown;          // this player already shook the cup
+      App.cupThrown = false; App.cupHeld = false;
       stage.querySelectorAll('button').forEach((el) => { if (!el.classList.contains('side')) el.disabled = true; });
       const reading = document.getElementById('reading');
       if (reading) reading.textContent = '…';
-      let n = 0;
-      const tick = setInterval(() => {
-        const a = 1 + Math.floor(Math.random() * 6), c = 1 + Math.floor(Math.random() * 6);
-        r.innerHTML = pips(a); b.innerHTML = pips(c);
-        r.style.transform = `rotate(${a * 9 - 30}deg)`; b.style.transform = `rotate(${30 - c * 9}deg)`;
-        if (++n >= 10) { clearInterval(tick); App.animating = false; render(); afterShow(); }
-      }, 55);
+      const done = () => { if (token !== App.animToken) return; App.animating = false; render(); afterShow(); };
+      const tumble = () => {
+        if (token !== App.animToken) return;
+        if (!r.isConnected || !b.isConnected) { done(); return; }
+        r.classList.add('spill'); b.classList.add('spill');
+        let n = 0;
+        const tick = setInterval(() => {
+          if (token !== App.animToken) { clearInterval(tick); return; }
+          const a = 1 + Math.floor(Math.random() * 6), c = 1 + Math.floor(Math.random() * 6);
+          r.innerHTML = pips(a); b.innerHTML = pips(c);
+          r.style.transform = `rotate(${a * 9 - 30}deg)`; b.style.transform = `rotate(${30 - c * 9}deg)`;
+          if (++n >= 10) { clearInterval(tick); done(); }
+        }, 55);
+      };
+      const cup = document.getElementById('cup');
+      if (!cup) { tumble(); return; }
+      cup.classList.add('shake');
+      setTimeout(() => {
+        if (token !== App.animToken) return;
+        cup.classList.remove('shake'); cup.classList.add('tip');
+        setTimeout(tumble, 200);
+      }, thrownHere ? 0 : 550);
       return;
     }
     App.shownSeq = s.rollSeq;
@@ -380,6 +412,38 @@
   }
   App.act = act;
 
+  // ---------- the dice cup: hold to shake, let go to roll ----------
+  const SHAKE_MIN = 380;   // a quick tap still gets a short shake
+  function canShake() {
+    const s = App.state;
+    return !!s && App.view === 'game' && !App.showRules && !App.animating && s.phase.t === 'roll' && humanTurn(s);
+  }
+  function cupReset() {
+    clearTimeout(App.cupTimer);
+    App.cupHeld = false; App.cupThrown = false; App.cupLetGo = false;
+  }
+  function cupDown() {
+    if (App.cupHeld || !canShake()) return;
+    App.cupHeld = true; App.cupLetGo = false; App.cupAt = Date.now();
+    const c = document.getElementById('cup');
+    if (c) c.classList.add('shake');
+  }
+  function cupUp(cancel) {
+    if (!App.cupHeld || App.cupLetGo) return;
+    if (cancel) { cupReset(); render(); return; }
+    App.cupLetGo = true;
+    App.cupTimer = setTimeout(() => {
+      if (!canShake()) { cupReset(); render(); return; }
+      App.cupThrown = true;
+      act({ t: 'roll' });
+      if (!App.cupThrown) return;                       // the throw is already on screen
+      if (App.mode === 'online' && !App.isHost) {       // guest: keep shaking until the host answers
+        App.cupTimer = setTimeout(() => { cupReset(); render(); }, 4000);
+      } else { cupReset(); render(); }
+    }, Math.max(0, SHAKE_MIN - (Date.now() - App.cupAt)));
+  }
+  App.cup = { down: cupDown, up: cupUp };
+
   function startGame(names) {
     App.state = E.newGame({ names, halfMinutes: App.halfMinutes }, Math.random);
     App.shownSeq = 0; App.lastBall = 50; App.view = 'game';
@@ -390,6 +454,7 @@
 
   function quit() {
     clearTimeout(App.coachTimer);
+    cupReset();
     if (App.mode === 'online' && App.net) App.net.leave();
     App.state = null; App.view = 'title'; App.message = ''; App.code = '';
     render();
@@ -424,10 +489,20 @@
       case 'punt': act({ t: 'punt' }); break;
       case 'fg': act({ t: 'fg' }); break;
       case 'pat': act({ t: 'pat', two: v === '2' }); break;
-      case 'roll': act({ t: 'roll' }); break;
+      case 'roll': if (ev.detail === 0) { cupDown(); cupUp(); } break;   // keyboard only; the pointer is handled below
       case 'half2': act({ t: 'half2' }); break;
     }
   });
+
+  stage.addEventListener('pointerdown', (ev) => {
+    const el = ev.target.closest('.cupbtn');
+    if (!el || el.disabled || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    cupDown();
+  });
+  window.addEventListener('pointerup', () => cupUp());
+  window.addEventListener('pointercancel', () => cupUp(true));
+  window.addEventListener('blur', () => cupUp(true));
+  stage.addEventListener('contextmenu', (ev) => { if (ev.target.closest('.cupbtn')) ev.preventDefault(); });
 
   stage.addEventListener('input', (ev) => {
     const f = ev.target.dataset.field;
@@ -449,9 +524,10 @@
     ev.preventDefault();
     const s = App.state;
     if (!s || App.view !== 'game' || App.showRules) return;
-    if (s.phase.t === 'roll') act({ t: 'roll' });
-    else if (s.phase.t === 'halftime') act({ t: 'half2' });
+    if (s.phase.t === 'roll') { if (!ev.repeat) cupDown(); }
+    else if (s.phase.t === 'halftime' && !ev.repeat) act({ t: 'half2' });
   });
+  document.addEventListener('keyup', (ev) => { if (ev.key === ' ' || ev.code === 'Space') cupUp(); });
 
   function fit() {
     const k = Math.min(window.innerWidth / W, window.innerHeight / H);
